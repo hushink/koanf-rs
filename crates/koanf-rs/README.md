@@ -1,34 +1,35 @@
 # koanf-rs
 
-[![CI](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml)
+[![Crates.io](https://img.shields.io/crates/v/koanf-rs.svg)](https://crates.io/crates/koanf-rs)
 [![docs.rs](https://docs.rs/koanf-rs/badge.svg)](https://docs.rs/koanf-rs)
-[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
+[![CI](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](https://github.com/hushink/koanf-rs/blob/main/LICENSE)
 
-A layered configuration library for Rust, inspired by Go's
-[koanf](https://github.com/knadh/koanf). This is an **independent Rust
-implementation**, not an official port.
+**Layered configuration for Rust: many sources, many formats, typed access, and
+reload-on-change.** Inspired by Go's [koanf](https://github.com/knadh/koanf);
+an independent Rust implementation built around serde.
 
-- Multiple sources: memory, typed defaults, files, environment variables, CLI
-  arguments, and inline bytes.
-- Multiple formats: JSON, TOML, and YAML, with optional JSON5, HCL, dotenv,
-  INI, and RON.
-- Layered precedence with deep merge, configurable array/null behavior, and
-  persistent runtime overrides.
-- Typed access through serde: `deserialize::<T>()`, `get::<T>(path)`, and
-  path-scoped `Section` views.
-- Immutable, `Arc`-backed snapshots for consistent multi-key reads.
-- File watching with full rebuilds, change sets, and last-known-good snapshots.
-- Compile-time enforcement that only `Watchable` sources can be watched.
+[简体中文](README.zh-CN.md)
+
+- Sources: memory, typed defaults, files, directories, globs, environment
+  variables, CLI arguments, inline bytes, HTTP(S), Consul KV, and Vault KV.
+- Formats: JSON, TOML, and YAML, plus optional JSON5, HCL, dotenv, INI, and RON.
+- Immutable `Arc` snapshots, deep merge, runtime overrides, and layer removal.
+- Typed access with `deserialize::<T>()`, `get::<T>(path)`, and `Section` views.
+- Schemas with secret-path discovery, validation, and debug redaction.
+- Callback, channel, and runtime-agnostic async watch streams.
+- Rendering and atomic saves, plus a `no_std` core and WebAssembly builds.
 - Extension traits for custom sources, formats, and watch backends.
-- The library crates forbid `unsafe` code.
 
 ## Install
 
-```bash
-cargo add koanf-rs
+```toml
+[dependencies]
+koanf-rs = "0.1"
+serde = { version = "1", features = ["derive"] }
 ```
 
-For a minimal build without built-in formats or local sources:
+Minimal build without built-in formats or local sources:
 
 ```bash
 cargo add koanf-rs --no-default-features
@@ -37,47 +38,38 @@ cargo add koanf-rs --no-default-features
 ## Quick start
 
 ```rust
+use koanf_rs::memory::Memory;
 use koanf_rs::prelude::*;
-use koanf_rs::structs::Structs;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-#[derive(Debug, Serialize, Deserialize)]
+#[derive(Debug, Deserialize)]
+struct App {
+    server: Server,
+}
+
+#[derive(Debug, Deserialize)]
 struct Server {
     host: String,
     port: u16,
 }
 
-#[derive(Debug, Serialize, Deserialize)]
-struct Defaults {
-    server: Server,
-}
-
 fn main() -> Result<()> {
-    let defaults = Defaults {
-        server: Server {
-            host: "localhost".to_owned(),
-            port: 8080,
-        },
-    };
-
     let config = Config::builder()
-        .source(Structs::new(defaults)?)
+        .source(Memory::from_iter([
+            ("server.host", Value::from("localhost")),
+            ("server.port", Value::from(8080)),
+        ])?)
         .build()?;
 
-    let port: u16 = config.get("server.port")?;
-    assert_eq!(port, 8080);
-
-    let server = config.section("server")?;
-    assert_eq!(server.get::<String>("host")?, "localhost");
-
+    let app: App = config.deserialize()?;
+    assert_eq!(app.server.port, 8080);
     Ok(())
 }
 ```
 
-## Layered defaults and sources
+## Layered sources
 
-Later sources override earlier ones. A typical setup puts typed defaults first,
-then optional files, environment variables, and CLI arguments:
+Sources are merged in registration order; later sources win:
 
 ```rust
 use koanf_rs::args::Args;
@@ -111,17 +103,19 @@ fn main() -> Result<()> {
         .source(Args::new())
         .build()?;
 
-    // APP_SERVER__PORT=9090 wins over the file and the defaults.
+    // APP_SERVER__PORT=9090 wins over the file and defaults.
     let port: u16 = config.get("server.port")?;
     println!("port = {port}");
     Ok(())
 }
 ```
 
-`Memory` is the in-memory map source and is also available as
-`confmap::ConfMap` for koanf familiarity.
+`Dir` merges files in lexicographic relative-path order and can recurse with
+`.recursive()`. `Glob` matches paths under a root with `*` (single segment) and
+`**` (recursive). Runtime overrides set with `set`/`delete` apply last and
+survive `reload`.
 
-## Reading values
+## Typed access and schemas
 
 ```rust
 let app: App = config.deserialize()?;
@@ -130,19 +124,46 @@ let optional = config.get_opt::<String>("missing")?; // None
 let fallback: u16 = config.get_or("server.port", 8080)?;
 ```
 
-Missing paths and explicit `null` values are distinct:
+`Section` provides a relative view for sub-configurations. Missing paths and
+explicit `null` values are distinct: `get_opt` returns `None` only for a missing
+path, while an explicit null deserializes normally into `Option<T>`.
 
-- `get` fails with `PathNotFound` for a missing path.
-- `get_opt` returns `None` only for a missing path.
-- `get_or` uses the default only for a missing path.
-- An explicit null is deserialized normally; `Option<T>` accepts it.
-
-`Section` views make typed sub-configs convenient:
+The `derive` feature re-exports `KoanfSchema`. It generates a typed `Schema`
+implementation and discovers secret paths:
 
 ```rust
-let database = config.section("database")?;
-let url: String = database.get("url")?;
+use koanf_rs::file::File;
+use koanf_rs::prelude::*;
+use serde::Deserialize;
+
+#[derive(Deserialize, koanf_rs::KoanfSchema)]
+struct App {
+    port: u16,
+    #[koanf(secret)]
+    token: String,
+    #[koanf(nested)]
+    database: Database,
+}
+
+#[derive(Deserialize, koanf_rs::KoanfSchema)]
+struct Database {
+    host: String,
+    #[koanf(secret)]
+    password: String,
+}
+
+let config = Config::builder()
+    .source(File::new("config.toml"))
+    .redact_schema::<App>()
+    .validate_schema::<App>()
+    .build()?;
+
+let app: App = config.schema()?;
 ```
+
+`#[koanf(secret)]` redacts a field in `Debug` output; `#[koanf(nested)]` merges
+paths from a nested schema; `#[koanf(rename = "...")]` changes a schema path
+segment. Add `#[serde(rename = "...")]` when the wire name differs.
 
 ## Watch
 
@@ -160,7 +181,7 @@ fn main() -> Result<()> {
         match event {
             WatchEvent::Changed { snapshot, changes } => {
                 println!(
-                    "value = {:?}, {} change(s)",
+                    "host = {:?}, {} change(s)",
                     snapshot.get::<String>("server.host"),
                     changes.len()
                 );
@@ -176,13 +197,9 @@ fn main() -> Result<()> {
 }
 ```
 
-Watching re-reads **all** sources, rebuilds the merged snapshot, and emits a
-change set only when the result differs. Parse or I/O failures keep the previous
-snapshot and emit `WatchEvent::Error`.
-
-### Async watch stream
-
-Enable the `async` feature to receive events as a runtime-agnostic stream:
+A change re-reads all sources and rebuilds the merged snapshot. Failures keep the
+last good snapshot and emit `WatchEvent::Error`. Enable `async` for a
+runtime-agnostic `WatchStream`:
 
 ```rust
 let (guard, mut events) = config.watch_stream()?;
@@ -194,49 +211,31 @@ while let Some(event) = events.recv().await {
 }
 ```
 
-`WatchStream` implements `futures_core::Stream`; `recv` is an inherent async
-method, so you can use it with any executor or with `StreamExt`.
-
-### HTTP source
-
-The optional `http` feature adds a source with conditional requests, gzip /
-brotli / deflate / zstd decompression, and polling-based watch:
-
-```rust
-use koanf_rs::http::Http;
-use koanf_rs::prelude::*;
-use std::time::Duration;
-
-let source = Http::new("https://example.com/config.json")?
-    .header("X-Api-Key", "secret")?
-    .timeout(Duration::from_secs(10))
-    .poll_interval(Duration::from_secs(30));
-
-let config = Config::builder().watched(source).build()?;
-```
-
-`Http` sends `If-None-Match` / `If-Modified-Since` on reloads and falls back to
-a SHA-256 content hash. The watch loop polls at `poll_interval` (default 30s)
-and emits an event only when the content actually changes.
+`AsyncSource` layers are read once and become static; use a synchronous or
+`Watchable` source for ongoing refresh.
 
 ## Sources
 
 | Source | Feature | Description |
 |---|---|---|
 | `memory::Memory` / `confmap::ConfMap` | always | In-memory object |
-| `structs::Structs` | always | Serializes any `serde::Serialize` value; ideal for typed defaults |
+| `structs::Structs` | always | Typed defaults from any `serde::Serialize` value |
 | `bytes::Bytes` | always | Inline bytes with an explicit format |
-| `file::File` | `file` | Single file; format inferred from extension or set explicitly |
-| `env::Env` | `env` | Prefixed environment variables with `__`-separated paths |
-| `args::Args` | `args` | `--key=value`, `--key value`, and `--flag` forms |
+| `file::File` | `file` | Single file; format from extension or explicit |
+| `dir::Dir` | `file` | Directory merged in relative-path order; optional recursive |
+| `glob::Glob` | `glob` | Glob matches under a root; recursive watch |
+| `env::Env` | `env` | Prefixed environment variables with `__` paths |
+| `args::Args` | `args` | `--key=value`, `--key value`, and `--flag` |
 | `http::Http` | `http` | HTTP(S); conditional GETs, compression, polling watch |
+| `consul::Consul` | `consul` | Consul KV prefix; nested keys, token, polling watch |
+| `vault::Vault` | `vault` | Vault KV v1/v2; token/namespace, polling watch |
 
 ## Formats
 
 | Format | Feature | Notes |
 |---|---|---|
 | `format::Json` | `json` | Strict JSON; object order preserved |
-| `format::Json5` | `json5` | JSON5 comments, unquoted keys, single quotes, trailing commas, and hex numbers |
+| `format::Json5` | `json5` | Comments, unquoted keys, single quotes, trailing commas, hex numbers |
 | `format::Toml` | `toml` | TOML datetimes become strings |
 | `format::Hcl` | `hcl` | HCL attributes and blocks; expressions become interpolation strings |
 | `format::Yaml` | `yaml` | Standard scalars/sequences/mappings; custom tags are not first-class |
@@ -244,74 +243,39 @@ and emits an event only when the content actually changes.
 | `format::Ini` | `ini` | Global keys at the root; sections nest under their names; parse-only |
 | `format::Ron` | `ron` | Rusty Object Notation; render and parse |
 
-All formats parse into the same ordered `Value` tree. The root of every source
-must be an object.
+All formats parse into one ordered `Value` tree; every source must have an
+object root.
 
 ## Feature flags
 
-| Feature | Default | Enables |
-|---|---|---|
-| `json` | yes | `format::Json` |
-| `json5` | no | `format::Json5` and `.json5` detection |
-| `toml` | yes | `format::Toml` |
-| `hcl` | no | `format::Hcl` and `.hcl` detection |
-| `yaml` | yes | `format::Yaml` |
-| `dotenv` | no | `format::Dotenv` and `.env` detection |
-| `ini` | no | `format::Ini` and `.ini` detection |
-| `ron` | no | `format::Ron` and `.ron` detection |
-| `file` | yes | `file::File` and `dir::Dir` |
-| `env` | yes | `env::Env` |
-| `args` | yes | `args::Args` |
-| `watch` | yes | File watching via `notify`; implies `file` |
-| `async` | no | `Config::watch_stream` / `WatchStream`, runtime-agnostic |
-| `http` | no | `http::Http`, reqwest + rustls; polling watch |
+`derive`, `json`, `toml`, `yaml`, `file`, `env`, `args`, and `watch` are enabled
+by default. Optional features: `json5`, `hcl`, `dotenv`, `ini`, `ron`, `glob`,
+`async`, `tracing`, `atomic-save`, `http`, `consul`, and `vault`.
 
-`memory`, `confmap`, `structs`, and `bytes` are always available. Core types and
-extension traits live in `koanf-core`; the `koanf-rs` facade re-exports them.
+```toml
+[dependencies]
+koanf-rs = { version = "0.1", features = ["json5", "hcl", "async", "http"] }
+```
 
-## Semantics
+`memory`, `confmap`, `structs`, and `bytes` are always available.
 
-- **Precedence**: sources are merged in registration order; later sources win.
-  Runtime overrides (`set` / `delete`) always apply last and survive `reload`.
-- **Merge**: objects merge deeply; scalars replace; arrays replace by default.
-  `MergeOptions` can append/prepend arrays and delete/ignore nulls.
-- **Coercion**: by default, string values convert to numeric or boolean target
-  types when requested (`get::<u16>`, serde fields). `Coercion::Strict` disables
-  this. String fields never receive converted values.
-- **Paths**: `get("server.port")` splits on `.`. Use `Path::key("a.b")` for a
-  literal dotted key. Numeric segments index arrays when traversal reaches one
-  (`servers.0.host`); object keys such as `"0"` remain ordinary keys. Array
-  overrides must replace the whole array.
-- **Errors**: a single non-exhaustive `Error` enum with source, format, path,
-  coercion, watch, and serialization context. The library does not panic on user
-  input and does not provide `expect_*` helpers.
-- **Concurrency**: `Config`, `Snapshot`, and `Section` are `Send + Sync`.
-  Cloning `Config` shares the same state. Reads use immutable `Arc` snapshots.
+## `no_std` and WebAssembly
 
-## Workspace
+`koanf-rs` targets `std` and builds for `wasm32-unknown-unknown`. For `no_std`,
+use the `koanf-core` crate directly:
 
-- `koanf-core`: values, paths, merge/diff, typed serde extraction, config
-  engine, snapshots, and watch primitives.
-- `koanf-rs`: user-facing facade with built-in sources and formats.
+```toml
+[dependencies]
+koanf-core = { version = "0.1", default-features = false }
+```
 
-Extension authors should depend on `koanf-core` and implement `Source`,
-`Format`, or `Watchable`.
+In `no_std` builds, watching, saving, and `tracing` are unavailable, and `Map`
+uses a deterministic FNV-1a hasher; use `Map::default()` instead of `Map::new()`.
 
-## Status
+## Documentation
 
-v0.1 focuses on layered sources, multiple formats, typed access, watching,
-validation, redaction, and rendering.
+- [API documentation](https://docs.rs/koanf-rs)
+- [Repository README](https://github.com/hushink/koanf-rs#readme)
+- [Examples](https://github.com/hushink/koanf-rs/tree/main/crates/koanf-rs/examples)
 
-See the [repository README](https://github.com/hushink/koanf-rs#readme) for the
-complete source and feature list, `no_std`/WASM support, and current
-limitations.
-
-Releases are automated with release-plz; see [RELEASING.md](RELEASING.md).
-
-## MSRV
-
-Rust 1.92 (edition 2024).
-
-## License
-
-Apache-2.0. See [LICENSE](LICENSE).
+MSRV: Rust 1.92 (edition 2024).
