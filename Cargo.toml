@@ -20,7 +20,7 @@ ron = "0.12"
 base64 = "0.23"
 glob-pattern = { package = "glob", version = "0.3" }
 notify = "8.2"
-notify-debouncer-full = "0.7"
+notify-debouncer-full = "0.8"
 futures-core = "0.3"
 futures-channel = { version = "0.3", default-features = false, features = ["std"] }
 futures-executor = "0.3"
