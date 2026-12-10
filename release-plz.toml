@@ -13,8 +13,10 @@ release_always = true
 # Only user-facing conventional commits trigger a version bump. Test, docs, and
 # CI maintenance commits remain in the history without opening release PRs.
 # Dependency updates and MSRV bumps change the packaged dependency requirements
-# and the minimum supported compiler, so they are release-worthy too.
-release_commits = "^(feat|fix|perf|refactor|revert)(\\([^)]*\\))?!?:|^chore\\((deps|msrv)\\)!?:"
+# and the minimum supported compiler, so they are release-worthy too. The last
+# alternative matches the synthetic commits release-plz creates when only the
+# workspace Cargo.toml or Cargo.lock dependencies changed.
+release_commits = '^(feat|fix|perf|refactor|revert)(\([^)]*\))?!?:|^chore\((deps|msrv)\)!?:|^chore: update Cargo\.(toml|lock) dependencies$'
 repo_url = "https://github.com/hushink/koanf-rs"
 semver_check = true
 
