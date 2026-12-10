@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.2](https://github.com/hushink/koanf-rs/compare/koanf-rs-v0.1.1...koanf-rs-v0.1.2) - 2026-12-10
+
+### Other
+
+- *(msrv)* raise MSRV to Rust 1.95
+- *(readme)* refresh project and crate documentation
+- *(watch)* write files atomically in watch tests
+
 ## [0.1.1](https://github.com/hushink/koanf-rs/compare/koanf-rs-v0.1.0...koanf-rs-v0.1.1) - 2026-11-20
 
 ### Fixed
