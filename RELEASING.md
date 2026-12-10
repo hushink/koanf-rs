@@ -61,7 +61,10 @@ publish.
 
 ## Release flow
 
-1. Push conventional commits to the default branch.
+1. Push conventional commits to the default branch. Version bumps are triggered
+   by `feat`, `fix`, `perf`, `refactor`, `revert`, `chore(deps)`, and
+   `chore(msrv)` commits; other `chore`, `docs`, and CI commits remain
+   history-only. Dependency and MSRV commits produce a patch bump.
 2. The PR job opens/updates `release-plz-*` with the next versions and
    per-package changelogs.
 3. Merge the release PR.
@@ -98,8 +101,12 @@ release-plz release --dry-run       # verify publishing, without uploading
 - The PR job has no registry token.
 - Release PRs can be squashed; `release_always = false` would require a merge
   commit associated with the release PR.
-- The default `GITHUB_TOKEN` cannot trigger other workflows. Add a PAT or
-  GitHub App token if CI must run on release PRs or releases.
+- The default `GITHUB_TOKEN` cannot trigger other workflows, so a release PR
+  opened with it has no CI checks (and `main` requires those checks). The PR job
+  uses `RELEASE_PLZ_TOKEN` when the secret exists and falls back to
+  `GITHUB_TOKEN` otherwise. Add a fine-grained PAT with `contents:write` and
+  `pull-requests:write` so CI runs on release PRs; until then, a repository
+  admin has to merge the release PR with the branch-protection bypass.
 - The bootstrap and trusted-publishing release jobs share a non-canceling
   `release-plz-publish` concurrency group, so overlapping workflow runs cannot
   publish concurrently. Do not change it to cancel in progress.

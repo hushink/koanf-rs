@@ -143,4 +143,7 @@ jobs:
         with:
           command: release-pr
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Use a fine-grained PAT when available so the release PR triggers CI.
+          # PRs opened with the default GITHUB_TOKEN do not start workflows.
+          # Required scopes: contents:write and pull-requests:write.
+          GITHUB_TOKEN: ${{ secrets.RELEASE_PLZ_TOKEN || secrets.GITHUB_TOKEN }}
