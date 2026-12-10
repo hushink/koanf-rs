@@ -3,7 +3,7 @@
 [![CI](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml)
 [![Crates.io](https://img.shields.io/crates/v/koanf-rs.svg)](https://crates.io/crates/koanf-rs)
 [![docs.rs](https://docs.rs/koanf-rs/badge.svg)](https://docs.rs/koanf-rs)
-[![MSRV](https://img.shields.io/badge/MSRV-1.92-blue.svg)](#msrv)
+[![MSRV](https://img.shields.io/badge/MSRV-1.95-blue.svg)](#msrv)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **为 Rust 打造的分层配置库：多源、多格式、类型安全、变更即重载。** 受 Go 语言
@@ -448,4 +448,4 @@ cargo run -p koanf-rs --example watch --features watch,toml
 
 ## MSRV
 
-Rust 1.92（edition 2024）。
+Rust 1.95（edition 2024）。

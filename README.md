@@ -3,7 +3,7 @@
 [![CI](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml/badge.svg)](https://github.com/hushink/koanf-rs/actions/workflows/ci.yml)
 [![Crates.io](https://img.shields.io/crates/v/koanf-rs.svg)](https://crates.io/crates/koanf-rs)
 [![docs.rs](https://docs.rs/koanf-rs/badge.svg)](https://docs.rs/koanf-rs)
-[![MSRV](https://img.shields.io/badge/MSRV-1.92-blue.svg)](#msrv)
+[![MSRV](https://img.shields.io/badge/MSRV-1.95-blue.svg)](#msrv)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
 **Layered configuration for Rust: many sources, many formats, typed access, and
@@ -464,4 +464,4 @@ crate-level extension details.
 
 ## MSRV
 
-Rust 1.92 (edition 2024).
+Rust 1.95 (edition 2024).

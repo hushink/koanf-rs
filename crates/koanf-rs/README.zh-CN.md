@@ -274,4 +274,4 @@ koanf-core = { version = "0.1", default-features = false }
 - [仓库 README](https://github.com/hushink/koanf-rs#readme)
 - [示例](https://github.com/hushink/koanf-rs/tree/main/crates/koanf-rs/examples)
 
-MSRV：Rust 1.92（edition 2024）。
+MSRV：Rust 1.95（edition 2024）。

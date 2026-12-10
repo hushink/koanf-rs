@@ -105,4 +105,4 @@ can stay independent of the facade.
 - [Repository README](https://github.com/hushink/koanf-rs#readme)
 - [koanf-rs facade](https://crates.io/crates/koanf-rs)
 
-MSRV: Rust 1.92 (edition 2024).
+MSRV: Rust 1.95 (edition 2024).

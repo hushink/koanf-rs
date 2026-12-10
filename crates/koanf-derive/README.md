@@ -82,4 +82,4 @@ type provides it.
 - [koanf-rs documentation](https://docs.rs/koanf-rs)
 - [Repository README](https://github.com/hushink/koanf-rs#readme)
 
-MSRV: Rust 1.92 (edition 2024).
+MSRV: Rust 1.95 (edition 2024).
